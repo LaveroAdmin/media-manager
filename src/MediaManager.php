@@ -40,6 +40,23 @@ class MediaManager extends Extension
     protected $disk_has_url = false;
 
     /**
+     * @var string|null
+     */
+    public $select_fn = null;
+
+    /**
+     * Default list of denied executable or active-content upload extensions.
+     *
+     * @var array<int, string>
+     */
+    protected static array $defaultDeniedExtensions = [
+        'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar',
+        'htaccess', 'htpasswd', 'shtml', 'cgi', 'pl', 'py', 'sh', 'bash',
+        'exe', 'bat', 'cmd', 'com', 'js', 'mjs', 'html', 'htm', 'xhtml',
+        'svg', 'svgz', 'jsp', 'asp', 'aspx',
+    ];
+
+    /**
      * @var Url
      */
     protected $disk_url = '';
@@ -66,10 +83,59 @@ class MediaManager extends Extension
      */
     public function __construct($path = '/')
     {
-        $this->path = $path;
         $this->v    = 8;
 
         $this->initStorage();
+        $this->path = $this->sanitizeRelativePath((string) $path);
+    }
+
+    /**
+     * Reject null bytes and parent-directory traversal segments in a relative path.
+     *
+     * @param string $path Candidate relative storage path.
+     *
+     * @return string
+     *
+     * @throws \InvalidArgumentException When the path contains traversal sequences.
+     */
+    protected function sanitizeRelativePath(string $path): string
+    {
+        $path = str_replace(["\0", '\\'], ['', '/'], $path);
+        $segments = explode('/', $path);
+        $clean = [];
+
+        foreach ($segments as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+            if ($segment === '..') {
+                throw new \InvalidArgumentException('Invalid path traversal segment.');
+            }
+            $clean[] = $segment;
+        }
+
+        return $clean ? '/'.implode('/', $clean) : '/';
+    }
+
+    /**
+     * Return the canonical storage root path.
+     *
+     * @return string
+     *
+     * @throws \RuntimeException When the storage root cannot be resolved.
+     */
+    protected function getStorageRoot(): string
+    {
+        $root = ($this->v >= 9 || method_exists($this->storage, 'path'))
+            ? $this->storage->path('')
+            : $this->storage->getDriver()->getAdapter()->applyPathPrefix('');
+
+        $realRoot = realpath($root);
+        if ($realRoot === false) {
+            throw new \RuntimeException('Storage root directory does not exist.');
+        }
+
+        return rtrim($realRoot, DIRECTORY_SEPARATOR);
     }
 
     private function getAdapter()
@@ -125,19 +191,40 @@ class MediaManager extends Extension
     }
 
     /**
-     * Get full path for a giving fiel path.
+     * Get canonical full path inside the configured storage root.
      *
      * @param string $path
      *
      * @return string
+     *
+     * @throws \InvalidArgumentException When the path escapes the storage root.
      */
     protected function getFullPath($path)
     {
-        if ($this->v >= 9 || method_exists($this->storage, 'path')) {
-            return $this->storage->path($path);
-        } else {
-            return $this->storage->getDriver()->getAdapter()->applyPathPrefix($path);
+        $relative = $this->sanitizeRelativePath((string) $path);
+        $trimmed = ltrim($relative, '/');
+        $root = $this->getStorageRoot();
+
+        $rawFull = ($this->v >= 9 || method_exists($this->storage, 'path'))
+            ? $this->storage->path($trimmed)
+            : $this->storage->getDriver()->getAdapter()->applyPathPrefix($trimmed);
+
+        $real = realpath($rawFull);
+        if ($real !== false) {
+            if ($real !== $root && strpos($real, $root . DIRECTORY_SEPARATOR) !== 0) {
+                throw new \InvalidArgumentException('Path escapes storage root.');
+            }
+
+            return $real;
         }
+
+        // For non-existent targets (e.g. new uploads/conversions), verify the parent directory.
+        $parent = realpath(dirname($rawFull));
+        if ($parent === false || ($parent !== $root && strpos($parent, $root . DIRECTORY_SEPARATOR) !== 0)) {
+            throw new \InvalidArgumentException('Path escapes storage root.');
+        }
+
+        return $parent . DIRECTORY_SEPARATOR . basename($rawFull);
     }
 
     public function download()
@@ -155,13 +242,17 @@ class MediaManager extends Extension
     {
         $paths = is_array($path) ? $path : func_get_args();
 
-        foreach ($paths as $path) {
-            $fullPath = $this->getFullPath($path);
+        foreach ($paths as $item) {
+            $safePath = ltrim($this->sanitizeRelativePath((string) $item), '/');
+            if ($safePath === '') {
+                continue;
+            }
+            $fullPath = $this->getFullPath($safePath);
 
             if (is_file($fullPath)) {
-                $this->storage->delete($path);
+                $this->storage->delete($safePath);
             } else {
-                $this->storage->deleteDirectory($path);
+                $this->storage->deleteDirectory($safePath);
             }
         }
 
@@ -170,19 +261,69 @@ class MediaManager extends Extension
 
     public function move($new)
     {
-        return $this->storage->move($this->path, $new);
+        $safeFrom = ltrim($this->sanitizeRelativePath((string) $this->path), '/');
+        $safeTo = ltrim($this->sanitizeRelativePath((string) $new), '/');
+        if ($safeFrom === '' || $safeTo === '') {
+            throw new \InvalidArgumentException('Invalid source or destination path.');
+        }
+
+        return $this->storage->move($safeFrom, $safeTo);
     }
 
     /**
-     * @param UploadedFile[] $files
-     * @param string         $dir
+     * Validate and store uploaded files in the current directory.
      *
-     * @return mixed
+     * @param UploadedFile[] $files
+     *
+     * @return bool
      */
     public function upload($files = [])
     {
+        if (!is_array($files)) {
+            $files = $files instanceof UploadedFile ? [$files] : [];
+        }
+
+        $configuredDenied = static::config('denied_extensions');
+        $denied = is_array($configuredDenied)
+            ? array_map(fn ($e) => strtolower(ltrim(trim((string) $e), '.')), $configuredDenied)
+            : static::$defaultDeniedExtensions;
+        $configuredAllowed = static::config('allowed_extensions');
+        $allowed = is_array($configuredAllowed) && !empty($configuredAllowed)
+            ? array_map(fn ($e) => strtolower(ltrim(trim((string) $e), '.')), $configuredAllowed)
+            : null;
+
+        $targetDir = ltrim($this->sanitizeRelativePath((string) $this->path), '/');
+
         foreach ($files as $file) {
-            $this->storage->putFileAs($this->path, $file, $file->getClientOriginalName());
+            if (!($file instanceof UploadedFile) || !$file->isValid()) {
+                continue;
+            }
+
+            $originalName = basename(str_replace(["\0", '\\', '/'], '', (string) $file->getClientOriginalName()));
+            $originalName = preg_replace('/[\x00-\x1F\x7F]+/', '', $originalName) ?? '';
+            $originalName = ltrim($originalName, '.');
+            if ($originalName === '') {
+                throw new \InvalidArgumentException('Invalid uploaded file name.');
+            }
+
+            $clientExt = strtolower((string) $file->getClientOriginalExtension());
+            $guessedExt = strtolower((string) ($file->guessExtension() ?: ''));
+
+            if ($allowed !== null) {
+                if (($clientExt === '' || !in_array($clientExt, $allowed, true))
+                    || ($guessedExt !== '' && !in_array($guessedExt, $allowed, true))
+                ) {
+                    throw new \InvalidArgumentException("File type [.{$clientExt}] is not allowed.");
+                }
+            } else {
+                if (($clientExt !== '' && in_array($clientExt, $denied, true))
+                    || ($guessedExt !== '' && in_array($guessedExt, $denied, true))
+                ) {
+                    throw new \InvalidArgumentException("File type [.{$clientExt}] is not allowed.");
+                }
+            }
+
+            $this->storage->putFileAs($targetDir, $file, $originalName);
         }
 
         return true;
@@ -190,7 +331,12 @@ class MediaManager extends Extension
 
     public function newFolder($name)
     {
-        $path = rtrim($this->path, '/').'/'.trim($name, '/');
+        $cleanName = trim(str_replace(["\0", '\\', '/'], '', (string) $name));
+        if ($cleanName === '' || $cleanName === '.' || $cleanName === '..') {
+            throw new \InvalidArgumentException('Invalid folder name.');
+        }
+
+        $path = ltrim($this->sanitizeRelativePath(rtrim($this->path, '/').'/'.$cleanName), '/');
 
         return $this->storage->makeDirectory($path);
     }
@@ -238,19 +384,25 @@ class MediaManager extends Extension
 
     public function formatDirectories($dirs = [])
     {
-        $url = route('media-index', ['path' => '__path__', 'view' => request('view')]);
+        $view = in_array(request('view'), ['table', 'list'], true) ? request('view') : 'table';
 
-        $preview = "<a href=\"$url\"><span class=\"file-icon text-primary\"><i class=\"icon-folder\"></i></span></a>";
+        $dirs = array_map(function ($dir) use ($view) {
+            $link = route('media-index', [
+                'path'   => '/'.trim($dir, '/'),
+                'view'   => $view,
+                'select' => request('select'),
+                'fn'     => $this->select_fn,
+            ]);
+            $escapedLink = e($link);
 
-        $dirs = array_map(function ($dir) use ($preview) {
             return [
                 'download' => '',
                 'icon'     => '',
                 'name'     => $dir,
-                'preview'  => str_replace('__path__', $dir, $preview),
+                'preview'  => "<a href=\"{$escapedLink}\"><span class=\"file-icon text-primary\"><i class=\"icon-folder\"></i></span></a>",
                 'isDir'    => true,
                 'size'     => '',
-                'link'     => route('media-index', ['path' => '/'.trim($dir, '/'), 'view' => request('view'), 'select' => request('select'), 'fn' => $this->select_fn]),
+                'link'     => $link,
                 'url'      => $this->storage->url($dir),
                 'time'     => $this->getFileChangeTime($dir),
             ];
@@ -286,8 +438,8 @@ class MediaManager extends Extension
         switch ($this->detectFileType($file)) {
             case 'image':
                 if ($this->disk_has_url) {
-                    $url     = $this->storage->url($file);
-                    $preview = "<span class=\"file-icon has-img\"><img src=\"$url\" alt=\"Attachment\"></span>";
+                    $url     = e($this->storage->url($file));
+                    $preview = "<span class=\"file-icon has-img\"><img src=\"{$url}\" alt=\"Attachment\"></span>";
                 } else {
                     $preview = '<span class="file-icon"><i class="icon-file-image"></i></span>';
                 }

@@ -12,11 +12,13 @@ class MediaController extends Controller
     public function index(Request $request)
     {
         return Admin::content(function (Content $content) use ($request) {
-            $path = $request->get('path', '/');
-            $view = $request->get('view', 'table');
+            $path = (string) $request->get('path', '/');
+            $rawView = (string) $request->get('view', 'table');
+            $view = in_array($rawView, ['table', 'list'], true) ? $rawView : 'table';
             $select = $request->get('select', false);
             $close = $request->get('close', false);
-            $fn = $request->get('fn', 'selectFile');
+            $rawFn = (string) $request->get('fn', 'selectFile');
+            $fn = preg_match('/\A(?:window\.parent\.)?[A-Za-z_][A-Za-z0-9_]*\z/', $rawFn) ? $rawFn : 'selectFile';
 
             $manager = new MediaManager($path);
             $manager->select_fn = $fn;

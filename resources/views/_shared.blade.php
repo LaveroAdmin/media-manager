@@ -2,7 +2,6 @@
     .media-manager-card {
         border-radius: 10px;
         background: #fff;
-        overflow: hidden;
     }
 
     .file-card {
@@ -14,8 +13,29 @@
         transform: translateY(-2px);
     }
 
+    .file-card:has(.dropdown-menu.show) {
+        transform: none !important;
+        z-index: 1055;
+    }
+
+    .file-card-menu-btn {
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 6px;
+        color: #475569;
+    }
+
+    .file-card-menu-btn:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
+
     .file-card .dropdown-menu {
-        z-index: 1050 !important;
+        z-index: 1060 !important;
         min-width: 180px;
         border-radius: 8px;
         border: 1px solid #e2e8f0;
