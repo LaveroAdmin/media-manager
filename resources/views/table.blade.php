@@ -33,7 +33,7 @@
                             <div class="file-preview-cell flex-shrink-0 d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px;">
                                 {!! $item['preview'] !!}
                             </div>
-                            <a @if(!$item['isDir'])target="_blank"@endif href="{{ $item['link'] }}" class="file-name text-decoration-none text-dark fw-medium text-truncate" title="{{ $item['name'] }}" style="max-width: 320px;">
+                            <a @if(!$item['isDir'])target="_blank"@endif href="{{ $item['link'] }}" class="file-name text-decoration-none fw-medium text-truncate" title="{{ $item['name'] }}" style="max-width: 320px;">
                                 {{ basename($item['name']) }}
                             </a>
                         </div>

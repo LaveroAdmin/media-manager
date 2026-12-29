@@ -9,7 +9,7 @@
     @else
         <ul class="files list clearfix m-0 p-0 d-flex flex-wrap gap-3 list-unstyled">
             @foreach($list as $item)
-            <li class="file-card border rounded-3 position-relative bg-white shadow-sm" style="width: 140px;">
+            <li class="file-card border rounded-3 position-relative shadow-sm" style="width: 140px;">
                 <span class="file-select position-absolute top-0 start-0 m-2 z-2">
                     <input type="checkbox" class="form-check-input" value="{{ $item['name'] }}"/>
                 </span>
@@ -18,8 +18,8 @@
                     {!! $item['preview'] !!}
                 </div>
 
-                <div class="file-info p-2 border-top bg-light rounded-bottom-3">
-                    <a @if(!$item['isDir'])target="_blank"@endif href="{{ $item['link'] }}" class="file-name text-decoration-none text-dark fw-medium d-block text-truncate text-center small mb-1" title="{{ $item['name'] }}">
+                <div class="file-info p-2 border-top rounded-bottom-3">
+                    <a @if(!$item['isDir'])target="_blank"@endif href="{{ $item['link'] }}" class="file-name text-decoration-none fw-medium d-block text-truncate text-center small mb-1" title="{{ $item['name'] }}">
                         {{ basename($item['name']) }}
                     </a>
 

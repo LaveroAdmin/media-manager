@@ -2,7 +2,7 @@
     <div class="col-12">
         <div class="card shadow-sm border media-manager-card">
             <!-- Toolbar -->
-            <div class="card-header bg-white border-bottom p-3">
+            <div class="card-header border-bottom p-3">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <!-- Left actions -->
                     <div class="d-flex flex-wrap align-items-center gap-2">
@@ -47,7 +47,7 @@
                             <input type="hidden" name="select" value="{{ $select }}">
                             <input type="hidden" name="fn" value="{{ $fn }}">
                             <div class="input-group input-group-sm goto-url" style="width: 220px; max-width: 100%;">
-                                <span class="input-group-text bg-light text-muted border-end-0"><i class="icon-folder-open"></i></span>
+                                <span class="input-group-text text-muted border-end-0"><i class="icon-folder-open"></i></span>
                                 <input type="text" name="path" class="form-control border-start-0" value="{{ '/'.trim($url['path'], '/') }}" placeholder="{{ __('lavero-admin-media::media.path') }}">
                                 <button type="submit" class="btn btn-outline-secondary"><i class="icon-arrow-right"></i></button>
                             </div>
@@ -57,7 +57,7 @@
             </div>
 
             <!-- Path Breadcrumbs bar -->
-            <div class="bg-light border-bottom px-3 py-2 d-flex align-items-center justify-content-between">
+            <div class="media-breadcrumb-bar border-bottom px-3 py-2 d-flex align-items-center justify-content-between">
                 <nav aria-label="breadcrumb" class="breadcrumb-nav m-0 p-0">
                     <ol class="breadcrumb m-0 p-0 align-items-center" style="font-size: 0.8125rem;">
                         <li class="breadcrumb-item">
@@ -68,7 +68,7 @@
                         </li>
                         @foreach($nav as $item)
                             @if($loop->last)
-                                <li class="breadcrumb-item active text-dark fw-semibold" aria-current="page">
+                                <li class="breadcrumb-item active fw-semibold" aria-current="page">
                                     {{ $item['name'] }}
                                 </li>
                             @else
@@ -87,6 +87,6 @@
             </div>
 
             <div class="card-body p-0">
-                <div id="media-dropzone" class="bg-light bg-opacity-50 text-center py-2 px-3 small text-muted" style="border-style: dashed !important; cursor: pointer;">
+                <div id="media-dropzone" class="media-dropzone text-center py-2 px-3 small text-muted" style="border-style: dashed !important; cursor: pointer;">
                     <i class="icon-cloud-upload-alt me-1 text-primary"></i> {{ __('lavero-admin-media::media.drop_files_here') }}
                 </div>
