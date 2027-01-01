@@ -25,6 +25,16 @@ Configure disk in `config/admin.php`:
 
 Open `/admin/media` in your browser.
 
+## Publishing
+
+Publish extension resources safely for customization:
+
+```bash
+php artisan admin:publish media-manager
+php artisan vendor:publish --tag=lavero-admin-media-manager-views
+php artisan vendor:publish --tag=lavero-admin-media-manager-lang
+```
+
 ## License
 
 Licensed under [The MIT License (MIT)](LICENSE).
